@@ -5,13 +5,13 @@ import carservice.domain.enums.OrderStatus;
 import carservice.domain.exception.DomainException;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Function;
 
-public class ServiceOrder {
+public class RepairOrder {
 
     private final String id;
     private final Car car;
@@ -21,7 +21,7 @@ public class ServiceOrder {
     private Mechanic mechanic;
     private OrderStatus status;
 
-    public ServiceOrder(String id, Car car, OrderPriority priority) {
+    public RepairOrder(String id, Car car, OrderPriority priority) {
         if (id == null || id.isBlank()) {
             throw new DomainException("Order id must not be blank");
         }
@@ -36,6 +36,16 @@ public class ServiceOrder {
         this.priority = priority;
         this.status = OrderStatus.CREATED;
         log("CREATED", "Order created");
+    }
+
+    private RepairOrder(RepairOrder source) {
+        this.id = source.id;
+        this.car = source.car;
+        this.priority = source.priority;
+        this.status = source.status;
+        this.mechanic = source.mechanic;
+        source.tasks.forEach(task -> tasks.add(task.copy()));
+        history.addAll(source.history);
     }
 
     public void addTask(ServiceTask task) {
@@ -80,6 +90,10 @@ public class ServiceOrder {
         if (m.isBusy()) {
             throw new DomainException("The mechanic is already assigned to an order.");
         }
+        if (mechanic != null) {
+            mechanic.release();
+        }
+        m.assignToOrder();
         mechanic = m;
         log("MECHANIC_ASSIGNED", "Assigned mechanic " + m.getId());
     }
@@ -89,7 +103,6 @@ public class ServiceOrder {
         if (mechanic == null) {
             throw new DomainException("Cannot start work: no mechanic assigned");
         }
-        mechanic.assignToOrder();
         status = OrderStatus.IN_PROGRESS;
         log("IN_PROGRESS", "Work started, mechanic " + mechanic.getId());
     }
@@ -119,15 +132,27 @@ public class ServiceOrder {
     public void cancel(String reason) {
         requireStatus("cancel", OrderStatus.CREATED, OrderStatus.DIAGNOSED, OrderStatus.APPROVED);
         requireText(reason, "Cancellation reason");
+        if (mechanic != null) {
+            mechanic.release();
+        }
         status = OrderStatus.CANCELLED;
         log("CANCELLED", reason);
     }
 
-    public BigDecimal calculateTotalCost() {
-        return tasks.stream()
-                .map(t -> t.getTotalCost(priority, car.getOwner()))
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
+    public RepairOrder copy() {
+        return new RepairOrder(this);
+    }
+
+    public BigDecimal getBaseParts() {
+        return sum(ServiceTask::getPartsCost);
+    }
+
+    public BigDecimal getBaseLabor() {
+        return sum(ServiceTask::getLaborCost);
+    }
+
+    private BigDecimal sum(Function<ServiceTask, BigDecimal> cost) {
+        return tasks.stream().map(cost).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     public String getId() {

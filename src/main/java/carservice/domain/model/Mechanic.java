@@ -6,8 +6,8 @@ import carservice.domain.exception.DomainException;
 public class Mechanic {
 
     private final String id;
-    private final String fullName;
-    private final Specialization specialization;
+    private String fullName;
+    private Specialization specialization;
     private boolean busy;
 
     public Mechanic(String id, String fullName, Specialization specialization) {
@@ -25,14 +25,14 @@ public class Mechanic {
         this.specialization = specialization;
     }
 
-    public void assignToOrder() {
+    void assignToOrder() {
         if (busy) {
             throw new DomainException("Mechanic " + id + " is already busy and cannot be assigned to another order");
         }
         busy = true;
     }
 
-    public void release() {
+    void release() {
         if (!busy) {
             throw new DomainException("Mechanic " + id + " is not busy, nothing to release");
         }

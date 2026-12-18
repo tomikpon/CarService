@@ -1,6 +1,5 @@
 package carservice.domain.model;
 
-import carservice.domain.enums.OrderPriority;
 import carservice.domain.enums.Specialization;
 import carservice.domain.enums.TaskStatus;
 import carservice.domain.exception.DomainException;
@@ -40,6 +39,12 @@ public class ServiceTask {
         this.requiredSpecialization = requiredSpecialization;
     }
 
+    ServiceTask copy() {
+        ServiceTask copy = new ServiceTask(id, description, partsCost, laborCost, requiredSpecialization);
+        copy.status = status;
+        return copy;
+    }
+
     void complete() {
         if (status == TaskStatus.COMPLETED) {
             throw new DomainException("Task " + id + " is already completed");
@@ -49,16 +54,6 @@ public class ServiceTask {
 
     public boolean isCompleted() {
         return status == TaskStatus.COMPLETED;
-    }
-
-    public BigDecimal getTotalCost(OrderPriority priority, Client client) {
-        BigDecimal labor = laborCost.multiply(priority.getLaborMultiplier());
-        return applyDiscount(partsCost, client.getPartsDiscountPercent())
-                .add(applyDiscount(labor, client.getLaborDiscountPercent()));
-    }
-
-    private static BigDecimal applyDiscount(BigDecimal amount, BigDecimal percent) {
-        return amount.multiply(BigDecimal.ONE.subtract(percent.movePointLeft(2)));
     }
 
     public String getId() {
