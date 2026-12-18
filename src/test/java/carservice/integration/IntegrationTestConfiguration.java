@@ -1,10 +1,8 @@
 package carservice.integration;
 
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -19,11 +17,5 @@ class IntegrationTestConfiguration {
     @Primary
     Clock integrationTestClock() {
         return Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
-    }
-
-    @Bean
-    @ServiceConnection
-    PostgreSQLContainer postgresContainer() {
-        return new PostgreSQLContainer("postgres:18");
     }
 }

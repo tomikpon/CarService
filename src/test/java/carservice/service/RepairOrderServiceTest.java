@@ -1,18 +1,18 @@
 package carservice.service;
 
-import carservice.domain.enums.OrderPriority;
-import carservice.domain.enums.OrderStatus;
-import carservice.domain.enums.Specialization;
-import carservice.domain.exception.DomainException;
-import carservice.domain.exception.EntityAlreadyExistsException;
-import carservice.domain.exception.EntityNotFoundException;
-import carservice.domain.exception.InvalidArgumentException;
-import carservice.domain.model.Car;
-import carservice.domain.model.Client;
-import carservice.domain.model.Mechanic;
-import carservice.domain.model.RepairOrder;
-import carservice.domain.model.ServiceTask;
-import carservice.domain.pricing.PricingRuleEngine;
+import carservice.domain.Car;
+import carservice.domain.Client;
+import carservice.domain.Mechanic;
+import carservice.domain.RepairOrder;
+import carservice.domain.ServiceTask;
+import carservice.domain.enumerate.OrderPriority;
+import carservice.domain.enumerate.OrderStatus;
+import carservice.domain.enumerate.Specialization;
+import carservice.exception.DomainException;
+import carservice.exception.EntityAlreadyExistsException;
+import carservice.exception.EntityNotFoundException;
+import carservice.exception.InvalidArgumentException;
+import carservice.pricing.PricingRuleEngine;
 import carservice.repository.CarRepository;
 import carservice.repository.MechanicRepository;
 import carservice.repository.RepairOrderRepository;
@@ -153,14 +153,6 @@ class RepairOrderServiceTest {
     }
 
     @Test
-    @DisplayName("Given no stored order When it is searched Then an empty Optional is returned")
-    void findOrderReturnsEmptyForMissingId() {
-        when(orderRepository.findById("O-404")).thenReturn(Optional.empty());
-
-        assertTrue(service.findOrder("O-404").isEmpty());
-    }
-
-    @Test
     @DisplayName("Given a CREATED order When a batch of tasks is added Then all tasks are added and the order is saved once")
     void addTasksSavesWholeBatchOnce() {
         RepairOrder order = order();
@@ -204,6 +196,21 @@ class RepairOrderServiceTest {
 
         assertEquals(1, order.getTasks().size());
         verify(orderRepository).save(order);
+    }
+
+    @Test
+    @DisplayName("Given a task id used by another order When the task is added Then a domain error is raised and nothing is saved")
+    void addTaskRejectsIdOfAnotherOrder() {
+        RepairOrder order = order();
+        stored(order);
+        when(orderRepository.findTaskIdsInOtherOrders("O-1", List.of("T-1"))).thenReturn(List.of("T-1"));
+
+        DomainException error = assertThrows(EntityAlreadyExistsException.class,
+                () -> service.addTask("O-1", task("T-1", Specialization.GENERAL)));
+
+        assertEquals("Task T-1 already belongs to another order", error.getMessage());
+        assertTrue(order.getTasks().isEmpty());
+        verify(orderRepository, never()).save(any());
     }
 
     static Stream<Arguments> transitions() {
@@ -344,14 +351,30 @@ class RepairOrderServiceTest {
     }
 
     @Test
-    @DisplayName("Given orders in the database When they are searched by status and VIN Then the repository queries are used")
-    void searchesDelegateToRepository() {
+    @DisplayName("Given orders in the database When they are searched by VIN Then the repository query is used")
+    void searchByVinDelegatesToRepository() {
         List<RepairOrder> orders = List.of(order());
-        when(orderRepository.findByStatus(OrderStatus.CREATED)).thenReturn(orders);
         when(orderRepository.findByVin("VIN-O-1")).thenReturn(orders);
 
-        assertSame(orders, service.findOrdersByStatus(OrderStatus.CREATED));
         assertSame(orders, service.findOrdersByVin("VIN-O-1"));
+    }
+
+    @Test
+    @DisplayName("Given no status When orders are listed Then all orders are returned")
+    void findOrdersWithoutStatusReturnsAll() {
+        List<RepairOrder> orders = List.of(order());
+        when(orderRepository.findAll()).thenReturn(orders);
+
+        assertSame(orders, service.findOrders(null));
+    }
+
+    @Test
+    @DisplayName("Given a status When orders are listed Then only orders in that status are requested")
+    void findOrdersFiltersByStatus() {
+        List<RepairOrder> orders = List.of(order());
+        when(orderRepository.findByStatus(OrderStatus.CREATED)).thenReturn(orders);
+
+        assertSame(orders, service.findOrders(OrderStatus.CREATED));
     }
 
     @Test
@@ -374,14 +397,6 @@ class RepairOrderServiceTest {
         InvalidArgumentException error = assertThrows(InvalidArgumentException.class, () -> service.getOrder(orderId));
 
         assertEquals("A service identifier must not be blank", error.getMessage());
-        verifyNoInteractions(orderRepository);
-    }
-
-    @Test
-    @DisplayName("Given no status When orders are searched by status Then an invalid argument error is raised")
-    void nullStatusIsRejected() {
-        assertThrows(InvalidArgumentException.class, () -> service.findOrdersByStatus(null));
-
         verifyNoInteractions(orderRepository);
     }
 }

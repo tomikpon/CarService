@@ -1,4 +1,4 @@
-CREATE TABLE clients (
+CREATE TABLE IF NOT EXISTS clients (
     id VARCHAR(64) PRIMARY KEY,
     client_type VARCHAR(16) NOT NULL
         CHECK (client_type IN ('PRIVATE', 'CORPORATE')),
@@ -11,7 +11,7 @@ CREATE TABLE clients (
         CHECK (parts_discount_percent BETWEEN 0 AND 100)
 );
 
-CREATE TABLE cars (
+CREATE TABLE IF NOT EXISTS cars (
     vin VARCHAR(64) PRIMARY KEY,
     brand VARCHAR(100),
     model VARCHAR(100),
@@ -19,7 +19,7 @@ CREATE TABLE cars (
     owner_id VARCHAR(64) NOT NULL REFERENCES clients(id)
 );
 
-CREATE TABLE mechanics (
+CREATE TABLE IF NOT EXISTS mechanics (
     id VARCHAR(64) PRIMARY KEY,
     full_name VARCHAR(255) NOT NULL,
     specialization VARCHAR(32) NOT NULL
@@ -27,7 +27,7 @@ CREATE TABLE mechanics (
     busy BOOLEAN NOT NULL DEFAULT FALSE
 );
 
-CREATE TABLE repair_orders (
+CREATE TABLE IF NOT EXISTS repair_orders (
     id VARCHAR(64) PRIMARY KEY,
     car_vin VARCHAR(64) NOT NULL REFERENCES cars(vin),
     mechanic_id VARCHAR(64) REFERENCES mechanics(id),
@@ -39,7 +39,7 @@ CREATE TABLE repair_orders (
     completed_at TIMESTAMP WITH TIME ZONE
 );
 
-CREATE TABLE service_tasks (
+CREATE TABLE IF NOT EXISTS service_tasks (
     id VARCHAR(64) PRIMARY KEY,
     order_id VARCHAR(64) NOT NULL REFERENCES repair_orders(id) ON DELETE CASCADE,
     position INT NOT NULL,
@@ -53,7 +53,7 @@ CREATE TABLE service_tasks (
     UNIQUE (order_id, position)
 );
 
-CREATE TABLE order_events (
+CREATE TABLE IF NOT EXISTS order_events (
     order_id VARCHAR(64) NOT NULL REFERENCES repair_orders(id) ON DELETE CASCADE,
     position INT NOT NULL,
     occurred_at TIMESTAMP NOT NULL,
@@ -62,7 +62,7 @@ CREATE TABLE order_events (
     PRIMARY KEY (order_id, position)
 );
 
-CREATE INDEX idx_repair_orders_status ON repair_orders(status);
-CREATE INDEX idx_repair_orders_car_vin ON repair_orders(car_vin);
-CREATE INDEX idx_repair_orders_mechanic_id ON repair_orders(mechanic_id);
-CREATE INDEX idx_service_tasks_order_id ON service_tasks(order_id);
+CREATE INDEX IF NOT EXISTS idx_repair_orders_status ON repair_orders(status);
+CREATE INDEX IF NOT EXISTS idx_repair_orders_car_vin ON repair_orders(car_vin);
+CREATE INDEX IF NOT EXISTS idx_repair_orders_mechanic_id ON repair_orders(mechanic_id);
+CREATE INDEX IF NOT EXISTS idx_service_tasks_order_id ON service_tasks(order_id);

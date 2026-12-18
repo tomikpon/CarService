@@ -1,18 +1,18 @@
 package carservice;
 
-import carservice.domain.enums.OrderPriority;
-import carservice.domain.enums.OrderStatus;
-import carservice.domain.enums.Specialization;
-import carservice.domain.model.Car;
-import carservice.domain.model.Client;
-import carservice.domain.model.CorporateClient;
-import carservice.domain.model.Mechanic;
-import carservice.domain.model.RepairOrder;
-import carservice.domain.model.ServiceTask;
-import carservice.domain.pricing.CorporateDiscountRule;
-import carservice.domain.pricing.MinimumPriceRule;
-import carservice.domain.pricing.PricingRule;
-import carservice.domain.pricing.UrgentSurchargeRule;
+import carservice.domain.Car;
+import carservice.domain.Client;
+import carservice.domain.CorporateClient;
+import carservice.domain.Mechanic;
+import carservice.domain.RepairOrder;
+import carservice.domain.ServiceTask;
+import carservice.domain.enumerate.OrderPriority;
+import carservice.domain.enumerate.OrderStatus;
+import carservice.domain.enumerate.Specialization;
+import carservice.pricing.PricingRule;
+import carservice.pricing.rule.CorporateDiscountRule;
+import carservice.pricing.rule.MinimumPriceRule;
+import carservice.pricing.rule.UrgentSurchargeRule;
 
 import java.math.BigDecimal;
 import java.time.Instant;

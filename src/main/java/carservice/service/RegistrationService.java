@@ -1,37 +1,31 @@
 package carservice.service;
 
-import carservice.domain.enums.Specialization;
-import carservice.domain.exception.EntityAlreadyExistsException;
-import carservice.domain.exception.EntityNotFoundException;
-import carservice.domain.exception.InvalidArgumentException;
-import carservice.domain.exception.ServiceMessages;
-import carservice.domain.model.Car;
-import carservice.domain.model.Client;
-import carservice.domain.model.CorporateClient;
-import carservice.domain.model.Mechanic;
+import carservice.domain.Car;
+import carservice.domain.Client;
+import carservice.domain.CorporateClient;
+import carservice.domain.Mechanic;
+import carservice.domain.enumerate.Specialization;
+import carservice.exception.EntityAlreadyExistsException;
+import carservice.exception.EntityNotFoundException;
+import carservice.exception.InvalidArgumentException;
+import carservice.exception.ServiceMessages;
 import carservice.repository.CarRepository;
 import carservice.repository.ClientRepository;
 import carservice.repository.MechanicRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.Optional;
 
 @Service
 @Transactional
+@RequiredArgsConstructor
 public class RegistrationService {
 
     private final ClientRepository clientRepository;
     private final CarRepository carRepository;
     private final MechanicRepository mechanicRepository;
-
-    public RegistrationService(ClientRepository clientRepository, CarRepository carRepository,
-                               MechanicRepository mechanicRepository) {
-        this.clientRepository = clientRepository;
-        this.carRepository = carRepository;
-        this.mechanicRepository = mechanicRepository;
-    }
 
     public Client registerClient(String id, String fullName, String phone) {
         return addClient(new Client(id, fullName, phone));
@@ -50,9 +44,7 @@ public class RegistrationService {
     }
 
     public Car registerCar(String vin, String brand, String model, int year, String ownerId) {
-        requireIdentifier(ownerId);
-        Client owner = clientRepository.findById(ownerId)
-                .orElseThrow(() -> new EntityNotFoundException(String.format(ServiceMessages.CLIENT_NOT_FOUND, ownerId)));
+        Client owner = getClient(ownerId);
         Car car = new Car(vin, brand, model, year, owner);
         if (carRepository.existsById(vin)) {
             throw new EntityAlreadyExistsException(String.format(ServiceMessages.DUPLICATE_VIN, vin));
@@ -69,21 +61,24 @@ public class RegistrationService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<Client> findClient(String id) {
+    public Client getClient(String id) {
         requireIdentifier(id);
-        return clientRepository.findById(id);
+        return clientRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException(String.format(ServiceMessages.CLIENT_NOT_FOUND, id)));
     }
 
     @Transactional(readOnly = true)
-    public Optional<Car> findCar(String vin) {
+    public Car getCar(String vin) {
         requireIdentifier(vin);
-        return carRepository.findById(vin);
+        return carRepository.findById(vin)
+                .orElseThrow(() -> new EntityNotFoundException(String.format(ServiceMessages.CAR_NOT_FOUND, vin)));
     }
 
     @Transactional(readOnly = true)
-    public Optional<Mechanic> findMechanic(String id) {
+    public Mechanic getMechanic(String id) {
         requireIdentifier(id);
-        return mechanicRepository.findById(id);
+        return mechanicRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException(String.format(ServiceMessages.MECHANIC_NOT_FOUND, id)));
     }
 
     private static void requireIdentifier(String identifier) {

@@ -1,0 +1,317 @@
+@baseUrl = http://localhost:8080
+
+### Prepare: register a client
+< {%
+    client.global.set("negativeRun", Date.now().toString());
+%}
+POST {{baseUrl}}/api/clients
+Content-Type: application/json
+
+{
+  "id": "N1-{{negativeRun}}",
+  "fullName": "Anna Koval",
+  "phone": "+380501112233"
+}
+
+> {%
+    client.test("client is created", () => client.assert(response.status === 201));
+%}
+
+### Prepare: register a car
+POST {{baseUrl}}/api/cars
+Content-Type: application/json
+
+{
+  "vin": "NVIN-{{negativeRun}}",
+  "brand": "Volkswagen",
+  "model": "Golf",
+  "year": 2018,
+  "ownerId": "N1-{{negativeRun}}"
+}
+
+> {%
+    client.test("car is created", () => client.assert(response.status === 201));
+%}
+
+### Prepare: register a mechanic
+POST {{baseUrl}}/api/mechanics
+Content-Type: application/json
+
+{
+  "id": "NM-{{negativeRun}}",
+  "fullName": "Ivan",
+  "specialization": "GENERAL"
+}
+
+> {%
+    client.test("mechanic is created", () => client.assert(response.status === 201));
+%}
+
+### 409: register the same VIN again
+POST {{baseUrl}}/api/cars
+Content-Type: application/json
+
+{
+  "vin": "NVIN-{{negativeRun}}",
+  "brand": "Skoda",
+  "model": "Octavia",
+  "year": 2020,
+  "ownerId": "N1-{{negativeRun}}"
+}
+
+> {%
+    client.test("duplicate VIN is 409", () => client.assert(response.status === 409));
+%}
+
+### 400: every invalid field is listed
+POST {{baseUrl}}/api/clients
+Content-Type: application/json
+
+{
+  "id": "",
+  "fullName": " "
+}
+
+> {%
+    client.test("three fields are invalid", () => client.assert(response.status === 400 && response.body.errors.length === 3));
+%}
+
+### 400: the domain rejects the car year
+POST {{baseUrl}}/api/cars
+Content-Type: application/json
+
+{
+  "vin": "NVIN-OLD-{{negativeRun}}",
+  "brand": "Ford",
+  "model": "T",
+  "year": 1800,
+  "ownerId": "N1-{{negativeRun}}"
+}
+
+> {%
+    client.test("car year is 400", () => client.assert(response.status === 400));
+%}
+
+### 404: get a missing order
+GET {{baseUrl}}/api/orders/O-404
+
+> {%
+    client.test("missing order is 404", () => client.assert(response.status === 404));
+%}
+
+### Prepare: create an empty order
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "id": "NO1-{{negativeRun}}",
+  "vin": "NVIN-{{negativeRun}}",
+  "priority": "NORMAL"
+}
+
+> {%
+    client.test("order is created", () => client.assert(response.status === 201));
+%}
+
+### 409: start an order that is only CREATED
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/start
+
+> {%
+    client.test("forbidden transition is 409", () => client.assert(response.status === 409));
+%}
+
+### Prepare: diagnose the empty order
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/diagnose
+Content-Type: application/json
+
+{
+  "notes": "Routine service"
+}
+
+> {%
+    client.test("order is DIAGNOSED", () => client.assert(response.status === 200));
+%}
+
+### 409: approve an empty order
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/approve
+
+> {%
+    client.test("empty order is 409", () => client.assert(response.status === 409));
+%}
+
+### 409: a batch with a repeated task id is rejected as a whole
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/tasks/batch
+Content-Type: application/json
+
+{
+  "tasks": [
+    {
+      "id": "NO1-{{negativeRun}}-T1",
+      "description": "Brake pads",
+      "partsCost": 150.00,
+      "laborCost": 40.00,
+      "requiredSpecialization": "GENERAL"
+    },
+    {
+      "id": "NO1-{{negativeRun}}-T1",
+      "description": "Brake pads again",
+      "partsCost": 1.00,
+      "laborCost": 1.00,
+      "requiredSpecialization": "GENERAL"
+    }
+  ]
+}
+
+> {%
+    client.test("invalid batch is 409", () => client.assert(response.status === 409));
+%}
+
+### No task from the rejected batch is stored
+GET {{baseUrl}}/api/orders/NO1-{{negativeRun}}
+
+> {%
+    client.test("order is still empty", () => client.assert(response.body.tasks.length === 0));
+%}
+
+### Prepare: add a task
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/tasks
+Content-Type: application/json
+
+{
+  "id": "NO1-{{negativeRun}}-T1",
+  "description": "Brake pads",
+  "partsCost": 150.00,
+  "laborCost": 40.00,
+  "requiredSpecialization": "GENERAL"
+}
+
+> {%
+    client.test("task is added", () => client.assert(response.status === 201));
+%}
+
+### Prepare: approve the order
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/approve
+
+> {%
+    client.test("order is APPROVED", () => client.assert(response.status === 200));
+%}
+
+### 409: start the order without a mechanic
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/start
+
+> {%
+    client.test("start without a mechanic is 409", () => client.assert(response.status === 409));
+%}
+
+### Prepare: assign the mechanic
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/assign-mechanic
+Content-Type: application/json
+
+{
+  "mechanicId": "NM-{{negativeRun}}"
+}
+
+> {%
+    client.test("mechanic is assigned", () => client.assert(response.status === 200));
+%}
+
+### Prepare: create a second order
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "id": "NO2-{{negativeRun}}",
+  "vin": "NVIN-{{negativeRun}}",
+  "priority": "NORMAL"
+}
+
+> {%
+    client.test("second order is created", () => client.assert(response.status === 201));
+%}
+
+### 409: assign the busy mechanic to the second order
+POST {{baseUrl}}/api/orders/NO2-{{negativeRun}}/assign-mechanic
+Content-Type: application/json
+
+{
+  "mechanicId": "NM-{{negativeRun}}"
+}
+
+> {%
+    client.test("busy mechanic is 409", () => client.assert(response.status === 409));
+%}
+
+### Prepare: start the first order
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/start
+
+> {%
+    client.test("order is IN_PROGRESS", () => client.assert(response.status === 200));
+%}
+
+### 409: complete the order while a task is pending
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/complete
+
+> {%
+    client.test("pending task is 409", () => client.assert(response.status === 409));
+%}
+
+### Prepare: complete the task
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/tasks/NO1-{{negativeRun}}-T1/complete
+
+> {%
+    client.test("task is COMPLETED", () => client.assert(response.status === 200));
+%}
+
+### Prepare: complete the order
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/complete
+
+> {%
+    client.test("order is COMPLETED", () => client.assert(response.status === 200));
+%}
+
+### 409: add a task to the completed order
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/tasks
+Content-Type: application/json
+
+{
+  "id": "NO1-{{negativeRun}}-T2",
+  "description": "Extra",
+  "partsCost": 1.00,
+  "laborCost": 1.00,
+  "requiredSpecialization": "GENERAL"
+}
+
+> {%
+    client.test("completed order is 409", () => client.assert(response.status === 409));
+%}
+
+### 409: cancel the completed order
+POST {{baseUrl}}/api/orders/NO1-{{negativeRun}}/cancel
+Content-Type: application/json
+
+{
+  "reason": "Client declined"
+}
+
+> {%
+    client.test("cancelling a completed order is 409", () => client.assert(response.status === 409));
+%}
+
+### 405: the status cannot be changed directly
+PATCH {{baseUrl}}/api/orders/NO2-{{negativeRun}}
+Content-Type: application/json
+
+{
+  "status": "COMPLETED"
+}
+
+> {%
+    client.test("PATCH is 405", () => client.assert(response.status === 405));
+%}
+
+### 400: unknown status in the filter
+GET {{baseUrl}}/api/orders?status=UNKNOWN
+
+> {%
+    client.test("unknown status is 400", () => client.assert(response.status === 400));
+%}

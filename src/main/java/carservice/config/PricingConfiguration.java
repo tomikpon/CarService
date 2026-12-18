@@ -1,9 +1,9 @@
 package carservice.config;
 
-import carservice.domain.pricing.CorporateDiscountRule;
-import carservice.domain.pricing.MinimumPriceRule;
-import carservice.domain.pricing.PricingRuleEngine;
-import carservice.domain.pricing.UrgentSurchargeRule;
+import carservice.pricing.PricingRuleEngine;
+import carservice.pricing.rule.CorporateDiscountRule;
+import carservice.pricing.rule.MinimumPriceRule;
+import carservice.pricing.rule.UrgentSurchargeRule;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

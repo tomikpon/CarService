@@ -1,20 +1,21 @@
 package carservice.service;
 
-import carservice.domain.enums.OrderPriority;
-import carservice.domain.enums.OrderStatus;
-import carservice.domain.exception.EntityAlreadyExistsException;
-import carservice.domain.exception.EntityNotFoundException;
-import carservice.domain.exception.InvalidArgumentException;
-import carservice.domain.exception.ServiceMessages;
-import carservice.domain.model.Car;
-import carservice.domain.model.Mechanic;
-import carservice.domain.model.RepairOrder;
-import carservice.domain.model.ServiceTask;
-import carservice.domain.pricing.PriceResult;
-import carservice.domain.pricing.PricingRuleEngine;
+import carservice.domain.Car;
+import carservice.domain.Mechanic;
+import carservice.domain.RepairOrder;
+import carservice.domain.ServiceTask;
+import carservice.domain.enumerate.OrderPriority;
+import carservice.domain.enumerate.OrderStatus;
+import carservice.exception.EntityAlreadyExistsException;
+import carservice.exception.EntityNotFoundException;
+import carservice.exception.InvalidArgumentException;
+import carservice.exception.ServiceMessages;
+import carservice.pricing.PriceResult;
+import carservice.pricing.PricingRuleEngine;
 import carservice.repository.CarRepository;
 import carservice.repository.MechanicRepository;
 import carservice.repository.RepairOrderRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,11 +23,13 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
+import java.util.Objects;
 
 @Service
 @Transactional
+@RequiredArgsConstructor
 public class RepairOrderService {
 
     private static final List<OrderStatus> CLOSED_STATUSES = List.of(OrderStatus.COMPLETED, OrderStatus.CANCELLED);
@@ -36,15 +39,6 @@ public class RepairOrderService {
     private final MechanicRepository mechanicRepository;
     private final PricingRuleEngine pricingEngine;
     private final Clock clock;
-
-    public RepairOrderService(RepairOrderRepository orderRepository, CarRepository carRepository,
-                              MechanicRepository mechanicRepository, PricingRuleEngine pricingEngine, Clock clock) {
-        this.orderRepository = orderRepository;
-        this.carRepository = carRepository;
-        this.mechanicRepository = mechanicRepository;
-        this.pricingEngine = pricingEngine;
-        this.clock = clock;
-    }
 
     public RepairOrder createOrder(String orderId, String vin, OrderPriority priority) {
         requireIdentifier(orderId);
@@ -57,52 +51,64 @@ public class RepairOrderService {
         return orderRepository.save(new RepairOrder(orderId, car, priority));
     }
 
-    public void addTask(String orderId, ServiceTask task) {
-        RepairOrder order = getOrder(orderId);
-        order.addTask(task);
-        orderRepository.save(order);
+    public RepairOrder addTask(String orderId, ServiceTask task) {
+        return addToOrder(orderId, Collections.singletonList(task));
     }
 
-    public void addTasks(String orderId, List<ServiceTask> tasks) {
+    public RepairOrder addTasks(String orderId, List<ServiceTask> tasks) {
         if (tasks == null || tasks.isEmpty()) {
             throw new InvalidArgumentException(String.format(ServiceMessages.EMPTY_TASK_BATCH, orderId));
         }
-        RepairOrder order = getOrder(orderId);
-        tasks.forEach(order::addTask);
-        orderRepository.save(order);
+        return addToOrder(orderId, tasks);
     }
 
-    public void diagnose(String orderId, String notes) {
+    private RepairOrder addToOrder(String orderId, List<ServiceTask> tasks) {
+        RepairOrder order = getOrder(orderId);
+        requireTaskIdsUnusedByOtherOrders(orderId, tasks);
+        tasks.forEach(order::addTask);
+        return orderRepository.save(order);
+    }
+
+    private void requireTaskIdsUnusedByOtherOrders(String orderId, List<ServiceTask> tasks) {
+        List<String> taskIds = tasks.stream().filter(Objects::nonNull).map(ServiceTask::getId).toList();
+        orderRepository.findTaskIdsInOtherOrders(orderId, taskIds).stream()
+                .findFirst()
+                .ifPresent(taskId -> {
+                    throw new EntityAlreadyExistsException(String.format(ServiceMessages.TASK_IN_ANOTHER_ORDER, taskId));
+                });
+    }
+
+    public RepairOrder diagnose(String orderId, String notes) {
         RepairOrder order = getOrder(orderId);
         order.diagnose(notes);
-        orderRepository.save(order);
+        return orderRepository.save(order);
     }
 
-    public void approve(String orderId) {
+    public RepairOrder approve(String orderId) {
         RepairOrder order = getOrder(orderId);
         order.approve();
-        orderRepository.save(order);
+        return orderRepository.save(order);
     }
 
-    public void assignMechanic(String orderId, String mechanicId) {
+    public RepairOrder assignMechanic(String orderId, String mechanicId) {
         requireIdentifier(mechanicId);
         Mechanic mechanic = mechanicRepository.findById(mechanicId)
                 .orElseThrow(() -> new EntityNotFoundException(String.format(ServiceMessages.MECHANIC_NOT_FOUND, mechanicId)));
         RepairOrder order = getOrder(orderId);
         order.assignMechanic(mechanic);
-        orderRepository.save(order);
+        return orderRepository.save(order);
     }
 
-    public void startProgress(String orderId) {
+    public RepairOrder startProgress(String orderId) {
         RepairOrder order = getOrder(orderId);
         order.startProgress();
-        orderRepository.save(order);
+        return orderRepository.save(order);
     }
 
-    public void completeTask(String orderId, String taskId) {
+    public RepairOrder completeTask(String orderId, String taskId) {
         RepairOrder order = getOrder(orderId);
         order.completeTask(taskId);
-        orderRepository.save(order);
+        return orderRepository.save(order);
     }
 
     public RepairOrder completeOrder(String orderId) {
@@ -113,10 +119,10 @@ public class RepairOrderService {
         return orderRepository.save(order);
     }
 
-    public void cancel(String orderId, String reason) {
+    public RepairOrder cancel(String orderId, String reason) {
         RepairOrder order = getOrder(orderId);
         order.cancel(reason);
-        orderRepository.save(order);
+        return orderRepository.save(order);
     }
 
     @Transactional(readOnly = true)
@@ -132,17 +138,8 @@ public class RepairOrderService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<RepairOrder> findOrder(String orderId) {
-        requireIdentifier(orderId);
-        return orderRepository.findById(orderId);
-    }
-
-    @Transactional(readOnly = true)
-    public List<RepairOrder> findOrdersByStatus(OrderStatus status) {
-        if (status == null) {
-            throw new InvalidArgumentException(ServiceMessages.STATUS_REQUIRED);
-        }
-        return orderRepository.findByStatus(status);
+    public List<RepairOrder> findOrders(OrderStatus status) {
+        return status == null ? orderRepository.findAll() : orderRepository.findByStatus(status);
     }
 
     @Transactional(readOnly = true)

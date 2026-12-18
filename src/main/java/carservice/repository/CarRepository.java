@@ -1,6 +1,6 @@
 package carservice.repository;
 
-import carservice.domain.model.Car;
+import carservice.domain.Car;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 

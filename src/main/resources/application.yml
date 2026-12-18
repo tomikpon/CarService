@@ -9,10 +9,3 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
-  main:
-    web-application-type: none
-    banner-mode: off
-
-logging:
-  level:
-    root: warn

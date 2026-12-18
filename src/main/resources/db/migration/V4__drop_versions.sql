@@ -1,0 +1,2 @@
+ALTER TABLE repair_orders DROP COLUMN IF EXISTS version;
+ALTER TABLE mechanics DROP COLUMN IF EXISTS version;

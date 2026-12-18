@@ -1,14 +1,14 @@
 package carservice.service;
 
-import carservice.domain.enums.Specialization;
-import carservice.domain.exception.DomainException;
-import carservice.domain.exception.EntityAlreadyExistsException;
-import carservice.domain.exception.EntityNotFoundException;
-import carservice.domain.exception.InvalidArgumentException;
-import carservice.domain.model.Car;
-import carservice.domain.model.Client;
-import carservice.domain.model.CorporateClient;
-import carservice.domain.model.Mechanic;
+import carservice.domain.Car;
+import carservice.domain.Client;
+import carservice.domain.CorporateClient;
+import carservice.domain.Mechanic;
+import carservice.domain.enumerate.Specialization;
+import carservice.exception.DomainException;
+import carservice.exception.EntityAlreadyExistsException;
+import carservice.exception.EntityNotFoundException;
+import carservice.exception.InvalidArgumentException;
 import carservice.repository.CarRepository;
 import carservice.repository.ClientRepository;
 import carservice.repository.MechanicRepository;
@@ -174,9 +174,20 @@ class RegistrationServiceTest {
         when(carRepository.findById("VIN-1")).thenReturn(Optional.of(car));
         when(mechanicRepository.findById("M-1")).thenReturn(Optional.of(mechanic));
 
-        assertSame(owner, service.findClient("C-1").orElseThrow());
-        assertSame(car, service.findCar("VIN-1").orElseThrow());
-        assertSame(mechanic, service.findMechanic("M-1").orElseThrow());
+        assertSame(owner, service.getClient("C-1"));
+        assertSame(car, service.getCar("VIN-1"));
+        assertSame(mechanic, service.getMechanic("M-1"));
+    }
+
+    @Test
+    @DisplayName("Given nothing in the database When a client, car or mechanic is requested Then a not found error names the missing id")
+    void missingEntitiesAreReported() {
+        assertEquals("Client C-404 not found",
+                assertThrows(EntityNotFoundException.class, () -> service.getClient("C-404")).getMessage());
+        assertEquals("Car with VIN VIN-404 not found",
+                assertThrows(EntityNotFoundException.class, () -> service.getCar("VIN-404")).getMessage());
+        assertEquals("Mechanic M-404 not found",
+                assertThrows(EntityNotFoundException.class, () -> service.getMechanic("M-404")).getMessage());
     }
 
     @ParameterizedTest(name = "owner id = \"{0}\"")

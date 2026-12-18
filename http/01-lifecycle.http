@@ -1,0 +1,321 @@
+@baseUrl = http://localhost:8080
+
+### Register a private client
+< {%
+    client.global.set("run", Date.now().toString());
+%}
+POST {{baseUrl}}/api/clients
+Content-Type: application/json
+
+{
+  "id": "C1-{{run}}",
+  "fullName": "Anna Koval",
+  "phone": "+380501112233"
+}
+
+> {%
+    client.test("client is created", () => client.assert(response.status === 201));
+%}
+
+### Register a corporate client
+POST {{baseUrl}}/api/clients/corporate
+Content-Type: application/json
+
+{
+  "id": "C2-{{run}}",
+  "fullName": "Oleh Bondar",
+  "phone": "+380502223344",
+  "companyName": "FleetCo",
+  "laborDiscountPercent": 20,
+  "partsDiscountPercent": 10
+}
+
+> {%
+    client.test("corporate client is created", () => client.assert(response.status === 201));
+%}
+
+### Register a car of the private client
+POST {{baseUrl}}/api/cars
+Content-Type: application/json
+
+{
+  "vin": "VIN1-{{run}}",
+  "brand": "Volkswagen",
+  "model": "Golf",
+  "year": 2018,
+  "ownerId": "C1-{{run}}"
+}
+
+> {%
+    client.test("car is created", () => client.assert(response.status === 201));
+%}
+
+### Register a car of the corporate client
+POST {{baseUrl}}/api/cars
+Content-Type: application/json
+
+{
+  "vin": "VIN2-{{run}}",
+  "brand": "Toyota",
+  "model": "Corolla",
+  "year": 2022,
+  "ownerId": "C2-{{run}}"
+}
+
+> {%
+    client.test("corporate car is created", () => client.assert(response.status === 201));
+%}
+
+### Register a mechanic
+POST {{baseUrl}}/api/mechanics
+Content-Type: application/json
+
+{
+  "id": "M1-{{run}}",
+  "fullName": "Ivan",
+  "specialization": "GENERAL"
+}
+
+> {%
+    client.test("mechanic is created", () => client.assert(response.status === 201));
+%}
+
+### Get the client
+GET {{baseUrl}}/api/clients/C1-{{run}}
+
+> {%
+    client.test("client is returned", () => client.assert(response.status === 200 && response.body.fullName === "Anna Koval"));
+%}
+
+### Get the car
+GET {{baseUrl}}/api/cars/VIN1-{{run}}
+
+> {%
+    client.test("car is returned", () => client.assert(response.status === 200 && response.body.brand === "Volkswagen"));
+%}
+
+### Create an order
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "id": "O1-{{run}}",
+  "vin": "VIN1-{{run}}",
+  "priority": "NORMAL"
+}
+
+> {%
+    client.test("order is CREATED", () => client.assert(response.status === 201 && response.body.status === "CREATED"));
+%}
+
+### Add one task
+POST {{baseUrl}}/api/orders/O1-{{run}}/tasks
+Content-Type: application/json
+
+{
+  "id": "O1-{{run}}-T1",
+  "description": "Brake pads",
+  "partsCost": 150.00,
+  "laborCost": 40.00,
+  "requiredSpecialization": "GENERAL"
+}
+
+> {%
+    client.test("task is PENDING", () => client.assert(response.status === 201 && response.body.status === "PENDING"));
+%}
+
+### Add a batch of tasks
+POST {{baseUrl}}/api/orders/O1-{{run}}/tasks/batch
+Content-Type: application/json
+
+{
+  "tasks": [
+    {
+      "id": "O1-{{run}}-T2",
+      "description": "Oil change",
+      "partsCost": 100.00,
+      "laborCost": 100.00,
+      "requiredSpecialization": "GENERAL"
+    }
+  ]
+}
+
+> {%
+    client.test("order has two tasks", () => client.assert(response.status === 201 && response.body.tasks.length === 2));
+%}
+
+### Diagnose the order
+POST {{baseUrl}}/api/orders/O1-{{run}}/diagnose
+Content-Type: application/json
+
+{
+  "notes": "Worn brakes, oil due"
+}
+
+> {%
+    client.test("order is DIAGNOSED", () => client.assert(response.status === 200 && response.body.status === "DIAGNOSED"));
+%}
+
+### Approve the order
+POST {{baseUrl}}/api/orders/O1-{{run}}/approve
+
+> {%
+    client.test("order is APPROVED", () => client.assert(response.status === 200 && response.body.status === "APPROVED"));
+%}
+
+### Assign the mechanic
+POST {{baseUrl}}/api/orders/O1-{{run}}/assign-mechanic
+Content-Type: application/json
+
+{
+  "mechanicId": "M1-{{run}}"
+}
+
+> {%
+    client.test("mechanic is assigned", () => client.assert(response.status === 200 && response.body.mechanicId.startsWith("M1-")));
+%}
+
+### Start work
+POST {{baseUrl}}/api/orders/O1-{{run}}/start
+
+> {%
+    client.test("order is IN_PROGRESS", () => client.assert(response.status === 200 && response.body.status === "IN_PROGRESS"));
+%}
+
+### Complete the first task
+POST {{baseUrl}}/api/orders/O1-{{run}}/tasks/O1-{{run}}-T1/complete
+
+> {%
+    client.test("first task is COMPLETED", () => client.assert(response.status === 200 && response.body.status === "COMPLETED"));
+%}
+
+### Complete the second task
+POST {{baseUrl}}/api/orders/O1-{{run}}/tasks/O1-{{run}}-T2/complete
+
+> {%
+    client.test("second task is COMPLETED", () => client.assert(response.status === 200 && response.body.status === "COMPLETED"));
+%}
+
+### Complete the order, final price is 390.00
+POST {{baseUrl}}/api/orders/O1-{{run}}/complete
+
+> {%
+    client.test("order is COMPLETED for 390.00", () => client.assert(response.status === 200 && response.body.status === "COMPLETED" && response.body.finalPrice === 390));
+%}
+
+### Get the completed order
+GET {{baseUrl}}/api/orders/O1-{{run}}
+
+> {%
+    client.test("price and completion time are stored", () => client.assert(response.body.finalPrice === 390 && response.body.completedAt !== null));
+%}
+
+### The mechanic is free again
+GET {{baseUrl}}/api/mechanics/M1-{{run}}
+
+> {%
+    client.test("mechanic is free", () => client.assert(response.status === 200 && response.body.busy === false));
+%}
+
+### Create an urgent order
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "id": "O2-{{run}}",
+  "vin": "VIN1-{{run}}",
+  "priority": "URGENT"
+}
+
+> {%
+    client.test("urgent order is created", () => client.assert(response.status === 201));
+%}
+
+### Add tasks to the urgent order
+POST {{baseUrl}}/api/orders/O2-{{run}}/tasks/batch
+Content-Type: application/json
+
+{
+  "tasks": [
+    {
+      "id": "O2-{{run}}-T1",
+      "description": "Brake pads",
+      "partsCost": 150.00,
+      "laborCost": 40.00,
+      "requiredSpecialization": "GENERAL"
+    },
+    {
+      "id": "O2-{{run}}-T2",
+      "description": "Oil change",
+      "partsCost": 100.00,
+      "laborCost": 100.00,
+      "requiredSpecialization": "GENERAL"
+    }
+  ]
+}
+
+> {%
+    client.test("urgent order has tasks", () => client.assert(response.status === 201));
+%}
+
+### Urgent price is 418.00
+GET {{baseUrl}}/api/orders/O2-{{run}}/price
+
+> {%
+    client.test("urgent price is 418.00", () => client.assert(response.status === 200 && response.body.total === 418));
+%}
+
+### Create an order for the corporate car
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "id": "O3-{{run}}",
+  "vin": "VIN2-{{run}}",
+  "priority": "NORMAL"
+}
+
+> {%
+    client.test("corporate order is created", () => client.assert(response.status === 201));
+%}
+
+### Add tasks to the corporate order
+POST {{baseUrl}}/api/orders/O3-{{run}}/tasks/batch
+Content-Type: application/json
+
+{
+  "tasks": [
+    {
+      "id": "O3-{{run}}-T1",
+      "description": "Brake pads",
+      "partsCost": 150.00,
+      "laborCost": 40.00,
+      "requiredSpecialization": "GENERAL"
+    },
+    {
+      "id": "O3-{{run}}-T2",
+      "description": "Oil change",
+      "partsCost": 100.00,
+      "laborCost": 100.00,
+      "requiredSpecialization": "GENERAL"
+    }
+  ]
+}
+
+> {%
+    client.test("corporate order has tasks", () => client.assert(response.status === 201));
+%}
+
+### Corporate price is 337.00
+GET {{baseUrl}}/api/orders/O3-{{run}}/price
+
+> {%
+    client.test("corporate price is 337.00", () => client.assert(response.status === 200 && response.body.total === 337));
+%}
+
+### List completed orders
+GET {{baseUrl}}/api/orders?status=COMPLETED
+
+> {%
+    client.test("only completed orders are listed", () => client.assert(response.status === 200 && response.body.every(order => order.status === "COMPLETED")));
+%}

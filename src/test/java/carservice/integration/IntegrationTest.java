@@ -1,22 +1,23 @@
 package carservice.integration;
 
-import carservice.domain.enums.OrderPriority;
-import carservice.domain.enums.Specialization;
-import carservice.domain.model.ServiceTask;
+import carservice.domain.ServiceTask;
+import carservice.domain.enumerate.OrderPriority;
+import carservice.domain.enumerate.Specialization;
 import carservice.service.RegistrationService;
 import carservice.service.RepairOrderService;
+import carservice.support.PostgresTestConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 
 import java.math.BigDecimal;
 import java.util.List;
 
 @SpringBootTest
-@ActiveProfiles("test")
-@Import(IntegrationTestConfiguration.class)
+@AutoConfigureMockMvc
+@Import({PostgresTestConfiguration.class, IntegrationTestConfiguration.class})
 @Sql(scripts = "classpath:sql/cleanup.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 abstract class IntegrationTest {
 

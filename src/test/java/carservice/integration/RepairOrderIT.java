@@ -1,13 +1,13 @@
 package carservice.integration;
 
-import carservice.domain.enums.OrderPriority;
-import carservice.domain.enums.OrderStatus;
-import carservice.domain.enums.Specialization;
-import carservice.domain.exception.DomainException;
-import carservice.domain.model.OrderEvent;
-import carservice.domain.model.RepairOrder;
-import carservice.domain.model.ServiceTask;
-import carservice.domain.pricing.PricingRuleEngine;
+import carservice.domain.OrderEvent;
+import carservice.domain.RepairOrder;
+import carservice.domain.ServiceTask;
+import carservice.domain.enumerate.OrderPriority;
+import carservice.domain.enumerate.OrderStatus;
+import carservice.domain.enumerate.Specialization;
+import carservice.exception.DomainException;
+import carservice.pricing.PricingRuleEngine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,12 +48,12 @@ class RepairOrderIT extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("Given Flyway migrations When the context starts Then all three schema versions are applied")
+    @DisplayName("Given Flyway migrations When the context starts Then all four schema versions are applied")
     void flywayAppliesAllMigrations() {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertEquals(List.of("1", "2", "3"), versions);
+        assertEquals(List.of("1", "2", "3", "4"), versions);
     }
 
     @Test
@@ -72,7 +72,7 @@ class RepairOrderIT extends IntegrationTest {
         assertTrue(reloaded.getTasks().stream().allMatch(ServiceTask::isCompleted));
         assertEquals("COMPLETED", reloaded.getHistory().getLast().getType());
         assertEquals("Anna Koval", reloaded.getCar().getOwner().getFullName());
-        assertFalse(registrationService.findMechanic("M-1").orElseThrow().isBusy());
+        assertFalse(registrationService.getMechanic("M-1").isBusy());
     }
 
     @ParameterizedTest(name = "{0} order for car {1} -> {2}")
@@ -114,7 +114,7 @@ class RepairOrderIT extends IntegrationTest {
         assertEquals(OrderStatus.IN_PROGRESS, reloaded.getStatus());
         assertNull(reloaded.getFinalPrice());
         assertNull(reloaded.getCompletedAt());
-        assertTrue(registrationService.findMechanic("M-1").orElseThrow().isBusy());
+        assertTrue(registrationService.getMechanic("M-1").isBusy());
     }
 
     @Test
@@ -129,7 +129,7 @@ class RepairOrderIT extends IntegrationTest {
         RepairOrder reloaded = orderService.getOrder("O-1");
         assertEquals(OrderStatus.IN_PROGRESS, reloaded.getStatus());
         assertNull(reloaded.getFinalPrice());
-        assertTrue(registrationService.findMechanic("M-1").orElseThrow().isBusy());
+        assertTrue(registrationService.getMechanic("M-1").isBusy());
     }
 
     @Test
@@ -138,7 +138,7 @@ class RepairOrderIT extends IntegrationTest {
         assertThrows(DomainException.class,
                 () -> registrationService.registerCar(VIN, "Skoda", "Octavia", 2020, "C-1"));
 
-        assertEquals("Volkswagen", registrationService.findCar(VIN).orElseThrow().getBrand());
+        assertEquals("Volkswagen", registrationService.getCar(VIN).getBrand());
         assertEquals(2, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM cars", Integer.class));
     }
 
@@ -146,7 +146,7 @@ class RepairOrderIT extends IntegrationTest {
     @DisplayName("Given a corporate owner When the car is loaded outside a transaction Then the owner keeps its corporate discounts")
     void corporateOwnerIsLoadedWithSubclass() {
         assertEquals(new BigDecimal("20.00"),
-                registrationService.findCar(CORPORATE_VIN).orElseThrow().getOwner().getLaborDiscountPercent());
+                registrationService.getCar(CORPORATE_VIN).getOwner().getLaborDiscountPercent());
     }
 
     @Test
@@ -155,7 +155,7 @@ class RepairOrderIT extends IntegrationTest {
         createInProgressOrder("O-1", VIN, OrderPriority.NORMAL);
         orderService.createOrder("O-2", CORPORATE_VIN, OrderPriority.NORMAL);
 
-        List<RepairOrder> inProgress = orderService.findOrdersByStatus(OrderStatus.IN_PROGRESS);
+        List<RepairOrder> inProgress = orderService.findOrders(OrderStatus.IN_PROGRESS);
         List<RepairOrder> byVin = orderService.findOrdersByVin(CORPORATE_VIN);
         List<RepairOrder> byMechanic = orderService.findOrdersByMechanicId("M-1");
 
