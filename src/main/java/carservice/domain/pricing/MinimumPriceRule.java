@@ -1,6 +1,7 @@
 package carservice.domain.pricing;
 
-import carservice.domain.exception.DomainException;
+import carservice.domain.exception.DomainMessages;
+import carservice.domain.exception.InvalidArgumentException;
 import carservice.domain.model.RepairOrder;
 
 import java.math.BigDecimal;
@@ -17,7 +18,7 @@ public class MinimumPriceRule implements PricingRule {
 
     public MinimumPriceRule(BigDecimal minimum) {
         if (minimum == null || minimum.signum() < 0) {
-            throw new DomainException("Minimum price must not be null or negative");
+            throw new InvalidArgumentException(DomainMessages.MINIMUM_PRICE_INVALID);
         }
         this.minimum = minimum;
     }

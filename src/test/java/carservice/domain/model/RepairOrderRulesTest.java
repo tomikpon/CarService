@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static carservice.Fixtures.car;
 import static carservice.Fixtures.client;
+import static carservice.Fixtures.complete;
 import static carservice.Fixtures.mechanic;
 import static carservice.Fixtures.order;
 import static carservice.Fixtures.task;
@@ -72,7 +73,7 @@ class RepairOrderRulesTest {
         RepairOrder order = inProgressOrder();
         order.completeTask("T-1");
 
-        order.completeOrder();
+        complete(order);
 
         assertEquals(OrderStatus.COMPLETED, order.getStatus());
         assertEquals("COMPLETED", order.getHistory().get(order.getHistory().size() - 1).getType());
@@ -83,7 +84,7 @@ class RepairOrderRulesTest {
     void completeOrderWithPendingTaskIsRejected() {
         RepairOrder order = inProgressOrder();
 
-        DomainException error = assertThrows(DomainException.class, order::completeOrder);
+        DomainException error = assertThrows(DomainException.class, () -> complete(order));
 
         assertEquals("Cannot complete order O-1: some tasks are not completed", error.getMessage());
         assertEquals(OrderStatus.IN_PROGRESS, order.getStatus());

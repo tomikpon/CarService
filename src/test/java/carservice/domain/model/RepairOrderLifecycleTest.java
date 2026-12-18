@@ -1,5 +1,6 @@
 package carservice.domain.model;
 
+import carservice.Fixtures;
 import carservice.domain.enums.OrderStatus;
 import carservice.domain.enums.Specialization;
 import carservice.domain.exception.DomainException;
@@ -41,7 +42,7 @@ class RepairOrderLifecycleTest {
         ASSIGN_MECHANIC(order -> order.assignMechanic(mechanic("M-2", Specialization.GENERAL))),
         START_PROGRESS(RepairOrder::startProgress),
         COMPLETE_TASK(order -> order.completeTask("T-1")),
-        COMPLETE_ORDER(RepairOrder::completeOrder),
+        COMPLETE_ORDER(Fixtures::complete),
         CANCEL(order -> order.cancel("Client declined"));
 
         private final Consumer<RepairOrder> call;

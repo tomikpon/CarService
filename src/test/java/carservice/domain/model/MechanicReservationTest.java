@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static carservice.Fixtures.client;
+import static carservice.Fixtures.complete;
 import static carservice.Fixtures.mechanic;
 import static carservice.Fixtures.order;
 import static carservice.Fixtures.task;
@@ -127,7 +128,7 @@ class MechanicReservationTest {
         RepairOrder order = inProgressOrder(ivan);
         order.completeTask("T-1");
 
-        order.completeOrder();
+        complete(order);
 
         assertFalse(ivan.isBusy());
     }
@@ -138,7 +139,7 @@ class MechanicReservationTest {
         Mechanic ivan = mechanic("M-1", Specialization.GENERAL);
         RepairOrder order = inProgressOrder(ivan);
 
-        assertThrows(DomainException.class, order::completeOrder);
+        assertThrows(DomainException.class, () -> complete(order));
 
         assertTrue(ivan.isBusy());
     }

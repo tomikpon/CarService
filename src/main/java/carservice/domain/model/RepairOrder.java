@@ -2,145 +2,224 @@ package carservice.domain.model;
 
 import carservice.domain.enums.OrderPriority;
 import carservice.domain.enums.OrderStatus;
-import carservice.domain.exception.DomainException;
+import carservice.domain.exception.DomainMessages;
+import carservice.domain.exception.EntityAlreadyExistsException;
+import carservice.domain.exception.InvalidArgumentException;
+import carservice.domain.exception.InvalidStateTransitionException;
+import carservice.domain.exception.MechanicAlreadyAssignedException;
+import carservice.domain.exception.MechanicNotCompatibleException;
+import carservice.domain.exception.OrderModificationNotAllowedException;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 
+@Entity
+@Table(name = "repair_orders")
 public class RepairOrder {
 
-    private final String id;
-    private final Car car;
-    private final OrderPriority priority;
-    private final List<ServiceTask> tasks = new ArrayList<>();
-    private final List<OrderEvent> history = new ArrayList<>();
+    private static final String EVENT_CREATED = "CREATED";
+    private static final String EVENT_TASK_ADDED = "TASK_ADDED";
+    private static final String EVENT_DIAGNOSED = "DIAGNOSED";
+    private static final String EVENT_APPROVED = "APPROVED";
+    private static final String EVENT_MECHANIC_ASSIGNED = "MECHANIC_ASSIGNED";
+    private static final String EVENT_IN_PROGRESS = "IN_PROGRESS";
+    private static final String EVENT_TASK_COMPLETED = "TASK_COMPLETED";
+    private static final String EVENT_COMPLETED = "COMPLETED";
+    private static final String EVENT_CANCELLED = "CANCELLED";
+    private static final String ACTION_ADD_TASK = "add task";
+    private static final String ACTION_DIAGNOSE = "diagnose";
+    private static final String ACTION_APPROVE = "approve";
+    private static final String ACTION_ASSIGN_MECHANIC = "assign mechanic";
+    private static final String ACTION_START_WORK = "start work";
+    private static final String ACTION_COMPLETE_TASK = "complete task";
+    private static final String ACTION_CANCEL = "cancel";
+    private static final String ORDER_CREATED_DESCRIPTION = "Order created";
+    private static final String TASK_ADDED_DESCRIPTION = "Added task %s";
+    private static final String ORDER_APPROVED_DESCRIPTION = "Order approved";
+    private static final String MECHANIC_ASSIGNED_DESCRIPTION = "Assigned mechanic %s";
+    private static final String WORK_STARTED_DESCRIPTION = "Work started, mechanic %s";
+    private static final String TASK_COMPLETED_DESCRIPTION = "Completed task %s";
+    private static final String ORDER_COMPLETED_DESCRIPTION = "Order completed, final price %s";
+
+    @Id
+    @Column(name = "id", length = 64)
+    private String id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "car_vin", nullable = false)
+    private Car car;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "priority", nullable = false, length = 32)
+    private OrderPriority priority;
+
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "order_id", nullable = false)
+    @OrderColumn(name = "position", nullable = false)
+    private List<ServiceTask> tasks = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "order_events", joinColumns = @JoinColumn(name = "order_id"))
+    @OrderColumn(name = "position")
+    private List<OrderEvent> history = new ArrayList<>();
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "mechanic_id")
     private Mechanic mechanic;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 32)
     private OrderStatus status;
+
+    @Column(name = "final_price", precision = 12, scale = 2)
+    private BigDecimal finalPrice;
+
+    @Column(name = "completed_at")
+    private Instant completedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
+    protected RepairOrder() {
+    }
 
     public RepairOrder(String id, Car car, OrderPriority priority) {
         if (id == null || id.isBlank()) {
-            throw new DomainException("Order id must not be blank");
+            throw new InvalidArgumentException(DomainMessages.ORDER_ID_BLANK);
         }
         if (car == null) {
-            throw new DomainException("Order " + id + " must have a car");
+            throw new InvalidArgumentException(String.format(DomainMessages.ORDER_CAR_REQUIRED, id));
         }
         if (priority == null) {
-            throw new DomainException("Order " + id + " must have a priority");
+            throw new InvalidArgumentException(String.format(DomainMessages.ORDER_PRIORITY_REQUIRED, id));
         }
         this.id = id;
         this.car = car;
         this.priority = priority;
         this.status = OrderStatus.CREATED;
-        log("CREATED", "Order created");
-    }
-
-    private RepairOrder(RepairOrder source) {
-        this.id = source.id;
-        this.car = source.car;
-        this.priority = source.priority;
-        this.status = source.status;
-        this.mechanic = source.mechanic;
-        source.tasks.forEach(task -> tasks.add(task.copy()));
-        history.addAll(source.history);
+        log(EVENT_CREATED, ORDER_CREATED_DESCRIPTION);
     }
 
     public void addTask(ServiceTask task) {
-        requireStatus("add task", OrderStatus.CREATED, OrderStatus.DIAGNOSED);
+        requireStatus(ACTION_ADD_TASK, OrderStatus.CREATED, OrderStatus.DIAGNOSED);
         if (task == null) {
-            throw new DomainException("Task must not be null");
+            throw new InvalidArgumentException(DomainMessages.TASK_REQUIRED);
         }
         if (tasks.stream().anyMatch(t -> t.getId().equals(task.getId()))) {
-            throw new DomainException("Task " + task.getId() + " is already in order " + id);
+            throw new EntityAlreadyExistsException(String.format(DomainMessages.TASK_ALREADY_IN_ORDER, task.getId(), id));
         }
         if (mechanic != null && task.getRequiredSpecialization() != mechanic.getSpecialization()) {
-            throw new DomainException("The assigned mechanic is not compatible with task " + task.getId() + ".");
+            throw new MechanicNotCompatibleException(String.format(DomainMessages.MECHANIC_NOT_COMPATIBLE_WITH_TASK, task.getId()));
         }
         tasks.add(task);
-        log("TASK_ADDED", "Added task " + task.getId());
+        log(EVENT_TASK_ADDED, String.format(TASK_ADDED_DESCRIPTION, task.getId()));
     }
 
     public void diagnose(String notes) {
-        requireStatus("diagnose", OrderStatus.CREATED);
-        requireText(notes, "Diagnosis notes");
+        requireStatus(ACTION_DIAGNOSE, OrderStatus.CREATED);
+        requireText(notes, DomainMessages.DIAGNOSIS_NOTES_FIELD);
         status = OrderStatus.DIAGNOSED;
-        log("DIAGNOSED", notes);
+        log(EVENT_DIAGNOSED, notes);
     }
 
     public void approve() {
-        requireStatus("approve", OrderStatus.DIAGNOSED);
+        requireStatus(ACTION_APPROVE, OrderStatus.DIAGNOSED);
         if (tasks.isEmpty()) {
-            throw new DomainException("An order cannot be approved without service work.");
+            throw new InvalidStateTransitionException(DomainMessages.EMPTY_ORDER);
         }
         status = OrderStatus.APPROVED;
-        log("APPROVED", "Order approved");
+        log(EVENT_APPROVED, ORDER_APPROVED_DESCRIPTION);
     }
 
-    public void assignMechanic(Mechanic m) {
-        requireStatus("assign mechanic", OrderStatus.CREATED, OrderStatus.DIAGNOSED, OrderStatus.APPROVED);
-        if (m == null) {
-            throw new DomainException("Mechanic must not be null");
+    public void assignMechanic(Mechanic newMechanic) {
+        requireStatus(ACTION_ASSIGN_MECHANIC, OrderStatus.CREATED, OrderStatus.DIAGNOSED, OrderStatus.APPROVED);
+        if (newMechanic == null) {
+            throw new InvalidArgumentException(DomainMessages.MECHANIC_REQUIRED);
         }
-        if (tasks.stream().anyMatch(t -> t.getRequiredSpecialization() != m.getSpecialization())) {
-            throw new DomainException("The mechanic is not compatible with all work in the order.");
+        if (tasks.stream().anyMatch(t -> t.getRequiredSpecialization() != newMechanic.getSpecialization())) {
+            throw new MechanicNotCompatibleException(DomainMessages.MECHANIC_NOT_COMPATIBLE);
         }
-        if (m.isBusy()) {
-            throw new DomainException("The mechanic is already assigned to an order.");
+        if (newMechanic.isBusy()) {
+            throw new MechanicAlreadyAssignedException(DomainMessages.MECHANIC_ALREADY_ASSIGNED);
         }
         if (mechanic != null) {
             mechanic.release();
         }
-        m.assignToOrder();
-        mechanic = m;
-        log("MECHANIC_ASSIGNED", "Assigned mechanic " + m.getId());
+        newMechanic.assignToOrder();
+        mechanic = newMechanic;
+        log(EVENT_MECHANIC_ASSIGNED, String.format(MECHANIC_ASSIGNED_DESCRIPTION, newMechanic.getId()));
     }
 
     public void startProgress() {
-        requireStatus("start work", OrderStatus.APPROVED);
+        requireStatus(ACTION_START_WORK, OrderStatus.APPROVED);
         if (mechanic == null) {
-            throw new DomainException("Cannot start work: no mechanic assigned");
+            throw new InvalidStateTransitionException(DomainMessages.NO_MECHANIC_ASSIGNED);
         }
         status = OrderStatus.IN_PROGRESS;
-        log("IN_PROGRESS", "Work started, mechanic " + mechanic.getId());
+        log(EVENT_IN_PROGRESS, String.format(WORK_STARTED_DESCRIPTION, mechanic.getId()));
     }
 
     public void completeTask(String taskId) {
-        requireStatus("complete task", OrderStatus.IN_PROGRESS);
+        requireStatus(ACTION_COMPLETE_TASK, OrderStatus.IN_PROGRESS);
         tasks.stream()
                 .filter(t -> t.getId().equals(taskId))
                 .findFirst()
-                .orElseThrow(() -> new DomainException("Task " + taskId + " does not belong to order " + id))
+                .orElseThrow(() -> new InvalidArgumentException(String.format(DomainMessages.TASK_NOT_IN_ORDER, taskId, id)))
                 .complete();
-        log("TASK_COMPLETED", "Completed task " + taskId);
+        log(EVENT_TASK_COMPLETED, String.format(TASK_COMPLETED_DESCRIPTION, taskId));
     }
 
-    public void completeOrder() {
+    public void ensureCanComplete() {
         if (status != OrderStatus.IN_PROGRESS) {
-            throw new DomainException("Only in-progress orders can be completed.");
+            throw new InvalidStateTransitionException(DomainMessages.ONLY_IN_PROGRESS_CAN_COMPLETE);
         }
         if (tasks.stream().anyMatch(t -> !t.isCompleted())) {
-            throw new DomainException("Cannot complete order " + id + ": some tasks are not completed");
+            throw new InvalidStateTransitionException(String.format(DomainMessages.UNFINISHED_TASKS, id));
+        }
+    }
+
+    public void completeOrder(BigDecimal finalPrice, Instant completedAt) {
+        ensureCanComplete();
+        if (finalPrice == null || completedAt == null) {
+            throw new InvalidArgumentException(String.format(DomainMessages.COMPLETION_DETAILS_REQUIRED, id));
         }
         mechanic.release();
         status = OrderStatus.COMPLETED;
-        log("COMPLETED", "Order completed");
+        this.finalPrice = finalPrice;
+        this.completedAt = completedAt;
+        log(EVENT_COMPLETED, String.format(ORDER_COMPLETED_DESCRIPTION, finalPrice));
     }
 
     public void cancel(String reason) {
-        requireStatus("cancel", OrderStatus.CREATED, OrderStatus.DIAGNOSED, OrderStatus.APPROVED);
-        requireText(reason, "Cancellation reason");
+        requireStatus(ACTION_CANCEL, OrderStatus.CREATED, OrderStatus.DIAGNOSED, OrderStatus.APPROVED);
+        requireText(reason, DomainMessages.CANCELLATION_REASON_FIELD);
         if (mechanic != null) {
             mechanic.release();
         }
         status = OrderStatus.CANCELLED;
-        log("CANCELLED", reason);
-    }
-
-    public RepairOrder copy() {
-        return new RepairOrder(this);
+        log(EVENT_CANCELLED, reason);
     }
 
     public BigDecimal getBaseParts() {
@@ -183,21 +262,30 @@ public class RepairOrder {
         return Collections.unmodifiableList(history);
     }
 
+    public BigDecimal getFinalPrice() {
+        return finalPrice;
+    }
+
+    public Instant getCompletedAt() {
+        return completedAt;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
     private void requireStatus(String action, OrderStatus... allowed) {
         if (status == OrderStatus.COMPLETED || status == OrderStatus.CANCELLED) {
-            throw new DomainException("A completed or cancelled order cannot be modified.");
+            throw new OrderModificationNotAllowedException(DomainMessages.CLOSED_ORDER);
         }
-        for (OrderStatus s : allowed) {
-            if (status == s) {
-                return;
-            }
+        if (Arrays.stream(allowed).noneMatch(s -> s == status)) {
+            throw new InvalidStateTransitionException(String.format(DomainMessages.ACTION_NOT_ALLOWED, action, status, id));
         }
-        throw new DomainException("Action '" + action + "' is not allowed in status " + status + " (order " + id + ")");
     }
 
     private void requireText(String value, String field) {
         if (value == null || value.isBlank()) {
-            throw new DomainException(field + " must not be blank");
+            throw new InvalidArgumentException(String.format(DomainMessages.FIELD_BLANK, field));
         }
     }
 

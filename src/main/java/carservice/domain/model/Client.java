@@ -1,24 +1,47 @@
 package carservice.domain.model;
 
-import carservice.domain.exception.DomainException;
+import carservice.domain.exception.DomainMessages;
+import carservice.domain.exception.InvalidArgumentException;
+import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorColumn;
+import jakarta.persistence.DiscriminatorValue;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
+import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
 
+@Entity
+@Table(name = "clients")
+@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
+@DiscriminatorColumn(name = "client_type", length = 16)
+@DiscriminatorValue("PRIVATE")
 public class Client {
 
-    private final String id;
+    @Id
+    @Column(name = "id", length = 64)
+    private String id;
+
+    @Column(name = "full_name", nullable = false)
     private String fullName;
+
+    @Column(name = "phone", nullable = false, length = 32)
     private String phone;
+
+    protected Client() {
+    }
 
     public Client(String id, String fullName, String phone) {
         if (id == null || id.isBlank()) {
-            throw new DomainException("Client id must not be blank");
+            throw new InvalidArgumentException(DomainMessages.CLIENT_ID_BLANK);
         }
         if (fullName == null || fullName.isBlank()) {
-            throw new DomainException("Client fullName must not be blank");
+            throw new InvalidArgumentException(DomainMessages.CLIENT_NAME_BLANK);
         }
         if (phone == null || phone.isBlank()) {
-            throw new DomainException("Client phone must not be blank");
+            throw new InvalidArgumentException(DomainMessages.CLIENT_PHONE_BLANK);
         }
         this.id = id;
         this.fullName = fullName;

@@ -1,6 +1,8 @@
 package carservice.domain.pricing;
 
 import carservice.domain.exception.DomainException;
+import carservice.domain.exception.DomainMessages;
+import carservice.domain.exception.InvalidArgumentException;
 import carservice.domain.model.RepairOrder;
 
 import java.math.BigDecimal;
@@ -14,27 +16,31 @@ public class PricingRuleEngine {
 
     public PricingRuleEngine(List<PricingRule> rules) {
         if (rules == null) {
-            throw new DomainException("Pricing rules must not be null");
+            throw new InvalidArgumentException(DomainMessages.PRICING_RULES_REQUIRED);
         }
         if (rules.stream().anyMatch(Objects::isNull)) {
-            throw new DomainException("Pricing rules must not contain null");
+            throw new InvalidArgumentException(DomainMessages.PRICING_RULES_CONTAIN_NULL);
         }
         this.rules = List.copyOf(rules);
     }
 
     public PriceResult calculate(RepairOrder order) {
         if (order == null) {
-            throw new DomainException("Order to price must not be null");
+            throw new InvalidArgumentException(DomainMessages.ORDER_TO_PRICE_REQUIRED);
         }
-        PriceBreakdown current = new PriceBreakdown(order.getBaseParts(), order.getBaseLabor());
-        for (PricingRule rule : rules) {
-            current = rule.apply(order, current);
-            if (current == null) {
-                throw new DomainException("Pricing rule returned no price for order " + order.getId());
-            }
-        }
+        PriceBreakdown base = new PriceBreakdown(order.getBaseParts(), order.getBaseLabor());
+        PriceBreakdown current = rules.stream()
+                .reduce(base, (price, rule) -> applyRule(rule, order, price), (left, right) -> right);
         BigDecimal parts = current.parts().setScale(2, RoundingMode.HALF_UP);
         BigDecimal labor = current.labor().setScale(2, RoundingMode.HALF_UP);
         return new PriceResult(parts, labor, parts.add(labor));
+    }
+
+    private static PriceBreakdown applyRule(PricingRule rule, RepairOrder order, PriceBreakdown current) {
+        PriceBreakdown next = rule.apply(order, current);
+        if (next == null) {
+            throw new DomainException(String.format(DomainMessages.PRICING_RULE_NO_RESULT, order.getId()));
+        }
+        return next;
     }
 }

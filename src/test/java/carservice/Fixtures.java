@@ -15,6 +15,7 @@ import carservice.domain.pricing.PricingRule;
 import carservice.domain.pricing.UrgentSurchargeRule;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -92,8 +93,14 @@ public final class Fixtures {
             return order;
         }
         order.completeTask("T-1");
-        order.completeOrder();
+        complete(order);
         return order;
+    }
+
+    public static final Instant COMPLETED_AT = Instant.parse("2026-12-02T10:00:00Z");
+
+    public static void complete(RepairOrder order) {
+        order.completeOrder(new BigDecimal("390.00"), COMPLETED_AT);
     }
 
     public static List<PricingRule> productRules() {

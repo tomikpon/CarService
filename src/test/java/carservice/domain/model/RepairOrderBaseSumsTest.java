@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static carservice.Fixtures.assertAmount;
 import static carservice.Fixtures.client;
+import static carservice.Fixtures.complete;
 import static carservice.Fixtures.corporateClient;
 import static carservice.Fixtures.mechanic;
 import static carservice.Fixtures.order;
@@ -82,7 +83,7 @@ class RepairOrderBaseSumsTest {
         order.startProgress();
         order.completeTask("T-1");
         order.completeTask("T-2");
-        order.completeOrder();
+        complete(order);
 
         var parts = order.getBaseParts();
         var labor = order.getBaseLabor();
